@@ -153,6 +153,36 @@ def test_unpacker_reinit_clears_partial_state():
 
 @mark.skipif(
     Unpacker.__module__ == "msgpack.fallback",
+    reason="specific to C extension reinit",
+)
+def test_unpacker_failed_reinit_drops_hooks():
+    class Hook:
+        def __call__(self, obj):
+            return obj
+
+    hook = Hook()
+    hook_ref = weakref.ref(hook)
+    unpacker = Unpacker(object_hook=hook)
+    del hook
+
+    # Both are rejected partway through __init__, after the old hook is dropped.
+    with raises(TypeError):
+        unpacker.__init__(unicode_errors=1)
+    with raises(ValueError):
+        unpacker.__init__(read_size=10, max_buffer_size=5)
+    gc.collect()
+    assert hook_ref() is None
+
+    unpacker.feed(b"\x80")
+    assert unpacker.unpack() == {}
+
+    unpacker.__init__()
+    unpacker.feed(packb({"a": 1}))
+    assert unpacker.unpack() == {"a": 1}
+
+
+@mark.skipif(
+    Unpacker.__module__ == "msgpack.fallback",
     reason="reentrant guard is implemented in C extension only",
 )
 def test_unpacker_reentrant_feed():
