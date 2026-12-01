@@ -97,6 +97,18 @@ def testIgnoreErrorsPack():
     assert re == "abcdef"
 
 
+@pytest.mark.skipif(
+    Packer.__module__ == "msgpack.fallback", reason="specific to C extension reinit"
+)
+def testFailedReinitDropsUnicodeErrors():
+    packer = Packer(unicode_errors="".join(["ign", "ore"]))
+    assert packer.pack("abc\udc80") == b"\xa3abc"
+    with pytest.raises(TypeError):
+        packer.__init__(unicode_errors=1)
+    with pytest.raises(UnicodeEncodeError):
+        packer.pack("abc\udc80")
+
+
 def testDecodeBinary():
     re = unpackb(packb(b"abc"), use_list=1)
     assert re == b"abc"
