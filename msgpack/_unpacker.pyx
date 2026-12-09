@@ -456,7 +456,8 @@ cdef class Unpacker:
                     # self.buf still holds old buffer and will be freed during
                     # obj destruction
                     raise MemoryError("Unable to enlarge internal buffer.")
-                memcpy(new_buf, buf + head, tail - head)
+                if tail > head:
+                    memcpy(new_buf, buf + head, tail - head)
                 PyMem_Free(buf)
 
                 buf = new_buf
@@ -464,7 +465,8 @@ cdef class Unpacker:
                 tail -= head
                 head = 0
 
-        memcpy(buf + tail, <char*>(_buf), _buf_len)
+        if _buf_len:
+            memcpy(buf + tail, <char*>(_buf), _buf_len)
         self.buf = buf
         self.buf_head = head
         self.buf_size = buf_size

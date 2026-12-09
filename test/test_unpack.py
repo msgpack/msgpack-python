@@ -199,3 +199,18 @@ def test_unpacker_failed_reinit_drops_old_hooks():
     gc.collect()
     unpacker.feed(b"\x80")
     assert unpacker.unpack() == {}
+
+
+@mark.skipif(
+    Unpacker.__module__ == "msgpack.fallback",
+    reason="specific to C extension reinit",
+)
+def test_unpacker_failed_reinit_leaves_empty_buffer():
+    unpacker = Unpacker()
+    unpacker.feed(packb([1, 2, 3]))
+    # The buffer is freed before read_size is validated, so buf stays NULL.
+    with raises(ValueError):
+        unpacker.__init__(read_size=2, max_buffer_size=1)
+    unpacker.feed(b"")
+    unpacker.feed(packb([1, 2, 3]))
+    assert unpacker.unpack() == [1, 2, 3]
