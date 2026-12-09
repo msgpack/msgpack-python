@@ -185,3 +185,32 @@ def test_unpack_raises_extra_data_on_stream_with_trailing_bytes():
         unpack(stream)
     assert exc_info.value.unpacked == 100
     assert exc_info.value.extra == packb(200)
+
+
+@mark.skipif(
+    Unpacker.__module__ == "msgpack.fallback",
+    reason="specific to C extension reinit",
+)
+def test_unpacker_failed_reinit_drops_old_hooks():
+    unpacker = Unpacker(object_hook=lambda d: "hook")
+    # unicode_errors is converted after the old object_hook was released.
+    with raises(TypeError):
+        unpacker.__init__(unicode_errors=1)
+    gc.collect()
+    unpacker.feed(b"\x80")
+    assert unpacker.unpack() == {}
+
+
+@mark.skipif(
+    Unpacker.__module__ == "msgpack.fallback",
+    reason="specific to C extension reinit",
+)
+def test_unpacker_failed_reinit_leaves_empty_buffer():
+    unpacker = Unpacker()
+    unpacker.feed(packb([1, 2, 3]))
+    # The buffer is freed before read_size is validated, so buf stays NULL.
+    with raises(ValueError):
+        unpacker.__init__(read_size=2, max_buffer_size=1)
+    unpacker.feed(b"")
+    unpacker.feed(packb([1, 2, 3]))
+    assert unpacker.unpack() == [1, 2, 3]
