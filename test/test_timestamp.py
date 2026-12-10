@@ -86,6 +86,14 @@ def test_timestamp_from():
     assert Timestamp.from_unix_nano(42000014000) == t
 
 
+@pytest.mark.parametrize("unix_sec", [-1e-20, -5e-324, 0.3 - 0.1 - 0.2])
+def test_timestamp_from_unix_tiny_negative(unix_sec):
+    # unix_sec % 1 rounds up to 1.0 for these values
+    assert Timestamp.from_unix(unix_sec) == Timestamp(0, 0)
+    # slightly larger negative values still floor to the previous second
+    assert Timestamp.from_unix(-1e-10) == Timestamp(-1, 999999999)
+
+
 def test_timestamp_to():
     t = Timestamp(42, 14000)
     assert t.to_unix() == 42.000014
