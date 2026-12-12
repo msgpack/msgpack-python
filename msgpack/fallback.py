@@ -778,8 +778,13 @@ class Packer:
                 else:
                     code = obj.code
                     data = obj.data
-                assert isinstance(code, int)
-                assert isinstance(data, bytes)
+                if not isinstance(code, int):
+                    raise TypeError("ExtType.code must be int")
+                if not isinstance(data, bytes):
+                    raise TypeError("ExtType.data must be bytes")
+                # A bytes subclass may override __len__, so measure the payload
+                # that actually gets written.
+                data = bytes(data)
                 L = len(data)
                 if L == 1:
                     self._buffer.write(b"\xd4")
@@ -871,6 +876,7 @@ class Packer:
             raise ValueError("typecode should be 0-127")
         if not isinstance(data, bytes):
             raise TypeError("data must have bytes type")
+        data = bytes(data)
         L = len(data)
         if L > 0xFFFFFFFF:
             raise ValueError("Too large data")
