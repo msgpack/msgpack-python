@@ -14,6 +14,11 @@ if sys.platform == "win32":
     libraries.append("ws2_32")
     macros = [("__LITTLE_ENDIAN__", "1")]
 
+manylinux_x86_64 = (
+    sys.platform == "linux"
+    and os.environ.get("CIBUILDWHEEL_BUILD_IDENTIFIER", "").endswith("-manylinux_x86_64")
+)
+
 if not PYPY and not os.environ.get("MSGPACK_PUREPYTHON"):
     ext_modules.append(
         Extension(
@@ -22,6 +27,7 @@ if not PYPY and not os.environ.get("MSGPACK_PUREPYTHON"):
             libraries=libraries,
             include_dirs=["."],
             define_macros=macros,
+            extra_link_args=["-Wl,-z,relro,-z,now"] if manylinux_x86_64 else [],
         )
     )
 del libraries, macros
