@@ -44,7 +44,7 @@ msgpack provides `dumps` and `loads` as aliases for compatibility with
 ```pycon
 >>> import msgpack
 >>> msgpack.packb([1, 2, 3])
-'\x93\x01\x02\x03'
+b'\x93\x01\x02\x03'
 >>> msgpack.unpackb(_)
 [1, 2, 3]
 ```
@@ -177,7 +177,7 @@ To use the **ext** type, pass a `msgpack.ExtType` object to the packer.
 >>> import msgpack
 >>> packed = msgpack.packb(msgpack.ExtType(42, b'xyzzy'))
 >>> msgpack.unpackb(packed)
-ExtType(code=42, data='xyzzy')
+ExtType(code=42, data=b'xyzzy')
 ```
 
 You can use it with `default` and `ext_hook`. See below.
