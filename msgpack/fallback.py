@@ -231,8 +231,14 @@ class Unpacker:
     Raises ``OutOfData`` when *packed* is incomplete.
     Raises ``FormatError`` when *packed* is not valid msgpack.
     Raises ``StackError`` when *packed* contains too nested.
+    Raises ``RuntimeError`` when ``feed()`` is called while unpacking
+    is in progress (e.g. from a hook).
     Other exceptions can be raised during unpacking.
     """
+
+    #: True while an object is being unpacked, so that calls reaching the
+    #: Unpacker from a hook are refused instead of consuming the stream.
+    _unpacking = False
 
     def __init__(
         self,
@@ -255,6 +261,11 @@ class Unpacker:
         max_map_len=-1,
         max_ext_len=-1,
     ):
+        if self._unpacking:
+            raise RuntimeError(
+                "Unpacker.__init__() cannot be called while unpacking is in progress"
+            )
+
         if unicode_errors is None:
             unicode_errors = "strict"
 
@@ -327,6 +338,8 @@ class Unpacker:
             raise TypeError("`ext_hook` is not callable")
 
     def feed(self, next_bytes):
+        if self._unpacking:
+            raise RuntimeError("Unpacker.feed() cannot be called while unpacking is in progress")
         assert self._feeding
         view = _get_data_from_buffer(next_bytes)
         if len(self._buffer) - self._buff_i + len(view) > self._max_buffer_size:
@@ -354,6 +367,10 @@ class Unpacker:
         return self._buffer[self._buff_i :]
 
     def read_bytes(self, n):
+        if self._unpacking:
+            raise RuntimeError(
+                "Unpacker.read_bytes() cannot be called while unpacking is in progress"
+            )
         if n < 0:
             raise ValueError("nbytes must be non-negative")
         ret = self._read(n, raise_outofdata=False)
@@ -508,6 +525,18 @@ class Unpacker:
                 obj = self._read(payload_size)
         return typ, n, obj
 
+    def _unpack_entry(self, execute):
+        """Run one top-level _unpack(), refusing reentry from a hook."""
+        if self._unpacking:
+            raise RuntimeError(
+                "Unpacker cannot be called recursively while unpacking is in progress"
+            )
+        self._unpacking = True
+        try:
+            return self._unpack(execute)
+        finally:
+            self._unpacking = False
+
     def _unpack(self, execute=EX_CONSTRUCT):
         typ, n, obj = self._read_header(execute)
 
@@ -596,7 +625,7 @@ class Unpacker:
 
     def __next__(self):
         try:
-            ret = self._unpack(EX_CONSTRUCT)
+            ret = self._unpack_entry(EX_CONSTRUCT)
             self._consume()
             return ret
         except OutOfData:
@@ -609,26 +638,26 @@ class Unpacker:
 
     def skip(self):
         try:
-            self._unpack(EX_SKIP)
+            self._unpack_entry(EX_SKIP)
         except RecursionError:
             raise StackError
         self._consume()
 
     def unpack(self):
         try:
-            ret = self._unpack(EX_CONSTRUCT)
+            ret = self._unpack_entry(EX_CONSTRUCT)
         except RecursionError:
             raise StackError
         self._consume()
         return ret
 
     def read_array_header(self):
-        ret = self._unpack(EX_READ_ARRAY_HEADER)
+        ret = self._unpack_entry(EX_READ_ARRAY_HEADER)
         self._consume()
         return ret
 
     def read_map_header(self):
-        ret = self._unpack(EX_READ_MAP_HEADER)
+        ret = self._unpack_entry(EX_READ_MAP_HEADER)
         self._consume()
         return ret
 
