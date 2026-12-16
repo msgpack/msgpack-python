@@ -217,6 +217,8 @@ cdef class Packer:
             L = len(o.data)
             if L > ITEM_LIMIT:
                 raise ValueError("EXT data is too large")
+            if not 0 <= o.code <= 127:
+                raise ValueError("code must be 0~127")
             msgpack_pack_ext(&self.pk, <long>o.code, L)
             msgpack_pack_raw_body(&self.pk, rawval, L)
         elif type(o) is Timestamp:
@@ -288,6 +290,10 @@ cdef class Packer:
     @cython.critical_section
     def pack_ext_type(self, typecode, data):
         self._check_exports()
+        if not PyLong_Check(typecode):
+            raise TypeError("typecode must have int type.")
+        if not 0 <= typecode <= 127:
+            raise ValueError("typecode should be 0-127")
         if len(data) > ITEM_LIMIT:
             raise ValueError("ext data too large")
         msgpack_pack_ext(&self.pk, typecode, len(data))

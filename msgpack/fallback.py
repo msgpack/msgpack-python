@@ -787,6 +787,8 @@ class Packer:
                 else:
                     code = obj.code
                     data = obj.data
+                    if not 0 <= code <= 127:
+                        raise ValueError("code must be 0~127")
                 assert isinstance(code, int)
                 assert isinstance(data, bytes)
                 L = len(data)
