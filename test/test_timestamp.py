@@ -71,6 +71,21 @@ def test_unpack_timestamp():
         msgpack.unpackb(b"\xc7\x05\xff\0\0\0\0\0")  # ext8 (len=5)
 
 
+@pytest.mark.parametrize(
+    "ts",
+    [
+        Timestamp(2**32 - 1),
+        Timestamp(2**32, 123456789),
+        Timestamp(-1, 750000000),
+        Timestamp(2**34, 999999999),
+    ],
+)
+def test_unpack_timestamp_as_float(ts):
+    value = msgpack.unpackb(msgpack.packb(ts), timestamp=1)
+    assert isinstance(value, float)
+    assert value == ts.to_unix()
+
+
 def test_unpack_timestamp_out_of_range_nanoseconds():
     # An out-of-range nanoseconds field must be rejected in every timestamp=
     # mode (spec: nanoseconds must not exceed 999999999), not only the default.
