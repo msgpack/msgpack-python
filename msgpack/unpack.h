@@ -386,23 +386,7 @@ static int unpack_callback_ext(unpack_user* u, const char* base, const char* pos
             Py_DECREF(d);
         }
         else { // float
-            PyObject *a = PyFloat_FromDouble((double)ts.tv_nsec);
-            if (a == NULL) return -1;
-
-            PyObject *b = PyNumber_TrueDivide(a, u->giga);
-            Py_DECREF(a);
-            if (b == NULL) return -1;
-
-            PyObject *c = PyLong_FromLongLong(ts.tv_sec);
-            if (c == NULL) {
-                Py_DECREF(b);
-                return -1;
-            }
-
-            a = PyNumber_Add(b, c);
-            Py_DECREF(b);
-            Py_DECREF(c);
-            py = a;
+            return unpack_callback_double(u, (double)ts.tv_sec + ts.tv_nsec / 1e9, o);
         }
     } else {
         py = PyObject_CallFunction(u->ext_hook, "(iy#)", (int)typecode, pos, (Py_ssize_t)length-1);
