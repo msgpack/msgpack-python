@@ -403,8 +403,9 @@ class Unpacker:
             self._buff_i = 0  # rollback
             raise OutOfData
 
-    def _read_header(self):
+    def _read_header(self, execute=EX_CONSTRUCT):
         typ = TYPE_IMMEDIATE
+        payload_size = None
         n = 0
         obj = None
         self._reserve(1)
@@ -419,7 +420,7 @@ class Unpacker:
             typ = TYPE_RAW
             if n > self._max_str_len:
                 raise ValueError(f"{n} exceeds max_str_len({self._max_str_len})")
-            obj = self._read(n)
+            payload_size = n
         elif b & 0b11110000 == 0b10010000:
             n = b & 0b00001111
             typ = TYPE_ARRAY
@@ -446,7 +447,7 @@ class Unpacker:
             self._buff_i += size
             if n > self._max_bin_len:
                 raise ValueError(f"{n} exceeds max_bin_len({self._max_bin_len})")
-            obj = self._read(n)
+            payload_size = n
         elif 0xC7 <= b <= 0xC9:
             size, fmt, typ = _MSGPACK_HEADERS[b]
             self._reserve(size)
@@ -454,7 +455,7 @@ class Unpacker:
             self._buff_i += size
             if L > self._max_ext_len:
                 raise ValueError(f"{L} exceeds max_ext_len({self._max_ext_len})")
-            obj = self._read(L)
+            payload_size = L
         elif 0xCA <= b <= 0xD3:
             size, fmt = _MSGPACK_HEADERS[b]
             self._reserve(size)
@@ -468,7 +469,8 @@ class Unpacker:
             if self._max_ext_len < size:
                 raise ValueError(f"{size} exceeds max_ext_len({self._max_ext_len})")
             self._reserve(size + 1)
-            n, obj = struct.unpack_from(fmt, self._buffer, self._buff_i)
+            if execute != EX_SKIP:
+                n, obj = struct.unpack_from(fmt, self._buffer, self._buff_i)
             self._buff_i += size + 1
         elif 0xD9 <= b <= 0xDB:
             size, fmt, typ = _MSGPACK_HEADERS[b]
@@ -480,7 +482,7 @@ class Unpacker:
             self._buff_i += size
             if n > self._max_str_len:
                 raise ValueError(f"{n} exceeds max_str_len({self._max_str_len})")
-            obj = self._read(n)
+            payload_size = n
         elif 0xDC <= b <= 0xDD:
             size, fmt, typ = _MSGPACK_HEADERS[b]
             self._reserve(size)
@@ -497,10 +499,17 @@ class Unpacker:
                 raise ValueError(f"{n} exceeds max_map_len({self._max_map_len})")
         else:
             raise FormatError("Unknown header: 0x%x" % b)
+        if payload_size is not None:
+            if execute == EX_SKIP:
+                # Check for incomplete input without copying the payload.
+                self._reserve(payload_size)
+                self._buff_i += payload_size
+            else:
+                obj = self._read(payload_size)
         return typ, n, obj
 
     def _unpack(self, execute=EX_CONSTRUCT):
-        typ, n, obj = self._read_header()
+        typ, n, obj = self._read_header(execute)
 
         if execute == EX_READ_ARRAY_HEADER:
             if typ != TYPE_ARRAY:

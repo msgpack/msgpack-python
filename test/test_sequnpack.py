@@ -3,8 +3,9 @@ import io
 
 from pytest import raises
 
-from msgpack import BufferFull, Unpacker, pack, packb
+from msgpack import BufferFull, ExtType, Unpacker, pack, packb
 from msgpack.exceptions import OutOfData
+from msgpack.fallback import Unpacker as FallbackUnpacker
 
 
 def test_partialdata():
@@ -61,6 +62,25 @@ def test_foobar_skip():
     unpacker.skip()
     with raises(OutOfData):
         unpacker.unpack()
+
+
+def test_fallback_skip_does_not_slice_payloads():
+    class NoSliceBuffer(bytearray):
+        def __getitem__(self, key):
+            assert not isinstance(key, slice)
+            return super().__getitem__(key)
+
+    data = packb({"key": ["a" * 40, b"data", ExtType(1, b"ab"), ExtType(1, b"abc")]})
+    unpacker = FallbackUnpacker()
+    unpacker._buffer = NoSliceBuffer()
+    unpacker.feed(data[:-1])
+    with raises(OutOfData):
+        unpacker.skip()
+
+    unpacker.feed(data[-1:] + packb(42))
+    unpacker.skip()
+    assert unpacker.tell() == len(data)
+    assert unpacker.unpack() == 42
 
 
 def test_maxbuffersize():
