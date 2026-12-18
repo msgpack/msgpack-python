@@ -344,15 +344,17 @@ cdef class Unpacker:
                  Py_ssize_t max_map_len=-1,
                  Py_ssize_t max_ext_len=-1):
         cdef const char *cerr=NULL
+        cdef char *new_buf
 
         if self._unpacking:
             raise RuntimeError("Unpacker.__init__() cannot be called while unpacking is in progress")
 
         unpack_clear(&self.ctx)
         unpack_init(&self.ctx)
-        if self.buf != NULL:
-            PyMem_Free(self.buf)
-            self.buf = NULL
+        # The references below are replaced before init_ctx() runs, and the
+        # arguments may still be rejected, so don't keep borrowed pointers.
+        self.ctx.user.object_hook = self.ctx.user.list_hook = self.ctx.user.ext_hook = NULL
+        self.ctx.user.unicode_errors = NULL
 
         self.object_hook = object_hook
         self.object_pairs_hook = object_pairs_hook
@@ -383,11 +385,13 @@ cdef class Unpacker:
         if not read_size:
             read_size = min(max_buffer_size, 1024**2)
 
+        new_buf = <char*>PyMem_Malloc(read_size)
+        if new_buf == NULL:
+            raise MemoryError("Unable to allocate internal buffer.")
+        PyMem_Free(self.buf)
+        self.buf = new_buf
         self.max_buffer_size = max_buffer_size
         self.read_size = read_size
-        self.buf = <char*>PyMem_Malloc(read_size)
-        if self.buf == NULL:
-            raise MemoryError("Unable to allocate internal buffer.")
         self.buf_size = read_size
         self.buf_head = 0
         self.buf_tail = 0
