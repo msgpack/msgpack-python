@@ -48,6 +48,43 @@ def test_pack_ext_type():
     assert p(b"A" * 0x00012345) == b"\xc9\x00\x01\x23\x45\x42" + b"A" * 0x00012345  # ext 32
 
 
+class _LyingBytes(bytes):
+    """bytes whose __len__ disagrees with the payload it holds."""
+
+    def __len__(self):
+        return 2000
+
+
+def test_pack_ext_type_uses_payload_length():
+    packer = msgpack.Packer(autoreset=False)
+    packer.pack_ext_type(0x42, _LyingBytes(b"AB"))
+    assert packer.bytes() == b"\xd5\x42AB"
+
+
+@pytest.mark.parametrize("data", [bytearray(b"AB"), memoryview(b"AB"), "AB", 1])
+def test_pack_ext_type_requires_bytes(data):
+    packer = msgpack.Packer(autoreset=False)
+    with pytest.raises(TypeError):
+        packer.pack_ext_type(0x42, data)
+
+
+def test_pack_ext_subclass_uses_payload_length():
+    class LyingExt(ExtType):
+        def __new__(cls, code, data):
+            return tuple.__new__(cls, (code, data))
+
+    assert msgpack.packb(LyingExt(0x42, _LyingBytes(b"AB"))) == b"\xd5\x42AB"
+
+
+def test_pack_ext_subclass_requires_bytes():
+    class TupleExt(ExtType):
+        def __new__(cls, code, data):
+            return tuple.__new__(cls, (code, data))
+
+    with pytest.raises(TypeError):
+        msgpack.packb(TupleExt(0x42, (1, 2)))
+
+
 def test_pack_ext_type_autoreset():
     packer = msgpack.Packer()
 

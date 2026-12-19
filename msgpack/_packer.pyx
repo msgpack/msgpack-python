@@ -158,6 +158,8 @@ cdef class Packer:
         cdef Py_ssize_t L
         cdef Py_buffer view
         cdef bint strict = self.strict_types
+        cdef object extdata
+        cdef long extcode
 
         if o is None:
             msgpack_pack_nil(&self.pk)
@@ -213,12 +215,19 @@ cdef class Packer:
                 self._pack(v, nest_limit)
         elif type(o) is ExtType if strict else isinstance(o, ExtType):
             # This should be before Tuple because ExtType is namedtuple.
-            rawval = o.data
-            L = len(o.data)
+            # Read code and data once and keep a reference to the payload:
+            # a subclass may build o.data per access, and its __len__ may
+            # disagree with the bytes it holds.
+            extcode = o.code
+            extdata = o.data
+            if not PyBytes_Check(extdata):
+                PyErr_Format(TypeError, b"ExtType.data must be bytes, not '%.200s'",
+                             Py_TYPE(extdata).tp_name)
+            L = Py_SIZE(extdata)
             if L > ITEM_LIMIT:
                 raise ValueError("EXT data is too large")
-            msgpack_pack_ext(&self.pk, <long>o.code, L)
-            msgpack_pack_raw_body(&self.pk, rawval, L)
+            msgpack_pack_ext(&self.pk, extcode, L)
+            msgpack_pack_raw_body(&self.pk, PyBytes_AS_STRING(extdata), L)
         elif type(o) is Timestamp:
             llval = o.seconds
             ulval = o.nanoseconds
@@ -287,11 +296,15 @@ cdef class Packer:
 
     @cython.critical_section
     def pack_ext_type(self, typecode, data):
+        cdef Py_ssize_t L
         self._check_exports()
-        if len(data) > ITEM_LIMIT:
+        if not PyBytes_Check(data):
+            PyErr_Format(TypeError, b"data must be bytes, not '%.200s'", Py_TYPE(data).tp_name)
+        L = Py_SIZE(data)
+        if L > ITEM_LIMIT:
             raise ValueError("ext data too large")
-        msgpack_pack_ext(&self.pk, typecode, len(data))
-        msgpack_pack_raw_body(&self.pk, data, len(data))
+        msgpack_pack_ext(&self.pk, typecode, L)
+        msgpack_pack_raw_body(&self.pk, PyBytes_AS_STRING(data), L)
         if self.autoreset:
             buf = PyBytes_FromStringAndSize(self.pk.buf, self.pk.length)
             self.pk.length = 0
