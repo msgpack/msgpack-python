@@ -17,6 +17,13 @@ class ExtType(namedtuple("ExtType", "code data")):
             raise ValueError("code must be 0~127")
         return super().__new__(cls, code, data)
 
+    @classmethod
+    def _make(cls, iterable):
+        # namedtuple._make() is tuple.__new__, which skips the checks in
+        # __new__() above.  _replace() is built on _make(), so both would
+        # otherwise accept a code outside 0~127.
+        return cls(*iterable)
+
 
 class Timestamp:
     """Timestamp represents the Timestamp extension type in msgpack.

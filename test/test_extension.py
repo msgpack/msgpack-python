@@ -48,6 +48,28 @@ def test_pack_ext_type():
     assert p(b"A" * 0x00012345) == b"\xc9\x00\x01\x23\x45\x42" + b"A" * 0x00012345  # ext 32
 
 
+@pytest.mark.parametrize("typecode", [-1, -2, -128, 128, 300])
+def test_pack_ext_type_out_of_range_typecode(typecode):
+    # -1 is the reserved timestamp type, so an out-of-range code must not
+    # reach the stream.
+    with pytest.raises(ValueError, match="typecode should be 0-127"):
+        msgpack.Packer().pack_ext_type(typecode, b"ABCD")
+
+
+@pytest.mark.parametrize("typecode", [None, "0", 1.0, []])
+def test_pack_ext_type_invalid_typecode(typecode):
+    with pytest.raises(TypeError, match="typecode must have int type"):
+        msgpack.Packer().pack_ext_type(typecode, b"ABCD")
+
+
+@pytest.mark.parametrize("code", [-1, -2, -128, 128, 300])
+def test_ext_type_make_out_of_range_code(code):
+    with pytest.raises(ValueError, match="code must be 0~127"):
+        ExtType._make((code, b"ABCD"))
+    with pytest.raises(ValueError, match="code must be 0~127"):
+        ExtType(0x42, b"ABCD")._replace(code=code)
+
+
 def test_pack_ext_type_autoreset():
     packer = msgpack.Packer()
 
