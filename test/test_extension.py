@@ -57,6 +57,28 @@ def test_pack_ext_type_autoreset():
     assert packer.bytes() == b""
 
 
+@pytest.mark.parametrize("typecode", [-128, -2, -1, 128, 255, 300])
+def test_pack_ext_type_out_of_range_typecode(typecode):
+    packer = msgpack.Packer(autoreset=False)
+    with pytest.raises(ValueError, match="typecode should be 0-127"):
+        packer.pack_ext_type(typecode, b"ABCD")
+    assert packer.bytes() == b""
+
+
+@pytest.mark.parametrize("typecode", [None, "1", 1.5, []])
+def test_pack_ext_type_non_int_typecode(typecode):
+    with pytest.raises(TypeError, match="typecode must have int type"):
+        msgpack.Packer().pack_ext_type(typecode, b"A")
+
+
+@pytest.mark.parametrize("code", [-128, -2, -1, 128, 255, 300])
+def test_pack_out_of_range_ext_code(code):
+    # _replace() goes through tuple.__new__, so it skips ExtType.__new__ validation.
+    ext = ExtType(0x42, b"ABCD")._replace(code=code)
+    with pytest.raises(ValueError, match="code must be 0~127"):
+        msgpack.packb(ext)
+
+
 def test_unpack_ext_type():
     def check(b, expected):
         assert msgpack.unpackb(b) == expected
