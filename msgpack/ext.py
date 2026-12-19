@@ -126,6 +126,10 @@ class Timestamp:
         """
         seconds = int(unix_sec // 1)
         nanoseconds = int((unix_sec % 1) * 10**9)
+        if nanoseconds >= 10**9:
+            # ``unix_sec % 1`` rounds up to 1.0 for tiny negative floats such as -1e-20.
+            seconds += 1
+            nanoseconds -= 10**9
         return Timestamp(seconds, nanoseconds)
 
     def to_unix(self):
