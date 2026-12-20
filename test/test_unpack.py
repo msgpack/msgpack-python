@@ -151,10 +151,6 @@ def test_unpacker_reinit_clears_partial_state():
     assert unpacker.unpack() == {"a": 1}
 
 
-@mark.skipif(
-    Unpacker.__module__ == "msgpack.fallback",
-    reason="reentrant guard is implemented in C extension only",
-)
 def test_unpacker_reentrant_feed():
     import struct
 
@@ -168,6 +164,38 @@ def test_unpacker_reentrant_feed():
     up.feed(b"\xdc" + struct.pack(">H", 11) + b"\xd4\x05A" + b"\x2a" * 10)
     with raises(RuntimeError):
         up.unpack()
+
+
+@mark.parametrize(
+    "reenter",
+    [
+        lambda up: up.unpack(),
+        lambda up: up.skip(),
+        lambda up: up.read_array_header(),
+        lambda up: up.read_map_header(),
+        lambda up: up.read_bytes(1),
+        lambda up: up.feed(b"\xc0"),
+        lambda up: up.__init__(),
+    ],
+    ids=["unpack", "skip", "read_array_header", "read_map_header", "read_bytes", "feed", "init"],
+)
+def test_unpacker_reentrant_calls_are_refused(reenter):
+    stream = packb([{"a": 1}, 2, 3]) + packb("next message")
+    hooked = []
+
+    def object_hook(obj):
+        with raises(RuntimeError, match="unpacking is in progress"):
+            reenter(up)
+        hooked.append(obj)
+        return obj
+
+    up = Unpacker(object_hook=object_hook)
+    up.feed(stream)
+    # The refused call must leave the stream where it was: the array that was
+    # being built and the message after it still decode as sent.
+    assert up.unpack() == [{"a": 1}, 2, 3]
+    assert up.unpack() == "next message"
+    assert hooked == [{"a": 1}]
 
 
 def test_unpackb_raises_extra_data_with_trailing_bytes():
