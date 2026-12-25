@@ -106,7 +106,7 @@ cdef class Packer:
     cdef object _berrors
     cdef const char *unicode_errors
     cdef size_t exports  # number of exported buffers
-    cdef size_t packing  # nesting depth of pack calls that can run Python code
+    cdef bint packing  # a pack method that can run Python code is in progress
     cdef bint strict_types
     cdef bint use_float
     cdef bint autoreset
@@ -119,7 +119,7 @@ cdef class Packer:
         self.pk.buf_size = buf_size
         self.pk.length = 0
         self.exports = 0
-        self.packing = 0
+        self.packing = False
 
     def __dealloc__(self):
         PyMem_Free(self.pk.buf)
@@ -129,6 +129,10 @@ cdef class Packer:
     cdef _check_exports(self):
         if self.exports > 0:
             raise BufferError("Existing exports of data: Packer cannot be changed")
+
+    cdef _check_packing(self):
+        if self.packing:
+            raise RuntimeError("Packer is not reentrant")
 
     @cython.critical_section
     def __init__(self, *, default=None,
@@ -275,14 +279,15 @@ cdef class Packer:
     def pack(self, object obj):
         cdef int ret
         self._check_exports()
-        self.packing += 1
+        self._check_packing()
+        self.packing = True
         try:
             ret = self._pack(obj, DEFAULT_RECURSE_LIMIT)
         except:
             self.pk.length = 0
             raise
         finally:
-            self.packing -= 1
+            self.packing = False
         if ret:  # should not happen.
             raise RuntimeError("internal error")
         if self.autoreset:
@@ -293,14 +298,15 @@ cdef class Packer:
     @cython.critical_section
     def pack_ext_type(self, typecode, data):
         self._check_exports()
-        self.packing += 1
+        self._check_packing()
+        self.packing = True
         try:
             if len(data) > ITEM_LIMIT:
                 raise ValueError("ext data too large")
             msgpack_pack_ext(&self.pk, typecode, len(data))
             msgpack_pack_raw_body(&self.pk, data, len(data))
         finally:
-            self.packing -= 1
+            self.packing = False
         if self.autoreset:
             buf = PyBytes_FromStringAndSize(self.pk.buf, self.pk.length)
             self.pk.length = 0
@@ -341,7 +347,8 @@ cdef class Packer:
         (`len(pairs)` and `for k, v in pairs:` should be supported.)
         """
         self._check_exports()
-        self.packing += 1
+        self._check_packing()
+        self.packing = True
         try:
             size = len(pairs)
             if size > ITEM_LIMIT:
@@ -351,7 +358,7 @@ cdef class Packer:
                 self._pack(k)
                 self._pack(v)
         finally:
-            self.packing -= 1
+            self.packing = False
         if self.autoreset:
             buf = PyBytes_FromStringAndSize(self.pk.buf, self.pk.length)
             self.pk.length = 0

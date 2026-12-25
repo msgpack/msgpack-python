@@ -1,4 +1,4 @@
-from pytest import raises
+from pytest import mark, raises
 
 from msgpack import Packer, packb, unpackb
 
@@ -60,4 +60,21 @@ def test_packer_getbuffer_while_packing():
     with raises(BufferError):
         packer.pack([object()])
     with raises(BufferError):
+        packer.pack_map_pairs([(object(), 1)])
+
+
+@mark.skipif(
+    Packer.__module__ == "msgpack.fallback",
+    reason="only the C extension rejects reentrant packing",
+)
+def test_pack_is_not_reentrant():
+    def default(obj):
+        packer.pack(42)  # reentrant call while pack() is still running
+        return None
+
+    packer = Packer(default=default)
+    with raises(RuntimeError):
+        packer.pack([object()])
+    assert packer.pack(42) == b"*"  # the guard is cleared again
+    with raises(RuntimeError):
         packer.pack_map_pairs([(object(), 1)])
