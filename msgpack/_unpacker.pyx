@@ -173,6 +173,17 @@ def unpackb(object packed, *, object object_hook=None, object list_hook=None,
     if unicode_errors is not None:
         cerr = unicode_errors
 
+    if max_str_len < -1:
+        raise ValueError("max_str_len must be -1 or non-negative")
+    if max_bin_len < -1:
+        raise ValueError("max_bin_len must be -1 or non-negative")
+    if max_array_len < -1:
+        raise ValueError("max_array_len must be -1 or non-negative")
+    if max_map_len < -1:
+        raise ValueError("max_map_len must be -1 or non-negative")
+    if max_ext_len < -1:
+        raise ValueError("max_ext_len must be -1 or non-negative")
+
     get_data_from_buffer(packed, &view, &buf, &buf_len)
 
     if max_str_len == -1:
@@ -364,6 +375,21 @@ cdef class Unpacker:
             self.file_like_read = file_like.read
             if not PyCallable_Check(self.file_like_read):
                 raise TypeError("`file_like.read` must be a callable.")
+
+        if read_size < 0:
+            raise ValueError("read_size must be non-negative")
+        if max_buffer_size < 0:
+            raise ValueError("max_buffer_size must be non-negative")
+        if max_str_len < -1:
+            raise ValueError("max_str_len must be -1 or non-negative")
+        if max_bin_len < -1:
+            raise ValueError("max_bin_len must be -1 or non-negative")
+        if max_array_len < -1:
+            raise ValueError("max_array_len must be -1 or non-negative")
+        if max_map_len < -1:
+            raise ValueError("max_map_len must be -1 or non-negative")
+        if max_ext_len < -1:
+            raise ValueError("max_ext_len must be -1 or non-negative")
 
         if not max_buffer_size:
             max_buffer_size = INT_MAX

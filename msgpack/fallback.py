@@ -280,6 +280,20 @@ class Unpacker:
         # state, which _buf_checkpoint records.
         self._buf_checkpoint = 0
 
+        if read_size < 0:
+            raise ValueError("read_size must be non-negative")
+        if max_buffer_size < 0:
+            raise ValueError("max_buffer_size must be non-negative")
+        for name, limit in (
+            ("max_str_len", max_str_len),
+            ("max_bin_len", max_bin_len),
+            ("max_array_len", max_array_len),
+            ("max_map_len", max_map_len),
+            ("max_ext_len", max_ext_len),
+        ):
+            if limit < -1:
+                raise ValueError(f"{name} must be -1 or non-negative")
+
         if not max_buffer_size:
             max_buffer_size = 2**31 - 1
         if max_str_len == -1:
