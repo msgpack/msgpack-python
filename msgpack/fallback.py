@@ -93,7 +93,11 @@ def unpackb(packed, **kwargs):
     See :class:`Unpacker` for options.
     """
     unpacker = Unpacker(None, max_buffer_size=len(packed), **kwargs)
-    unpacker.feed(packed)
+    if type(packed) is bytes:
+        # One-shot decoding never needs to grow the buffer.
+        unpacker._buffer = packed
+    else:
+        unpacker.feed(packed)
     try:
         ret = unpacker._unpack()
     except OutOfData:
@@ -351,7 +355,8 @@ class Unpacker:
         return self._buff_i < len(self._buffer)
 
     def _get_extradata(self):
-        return self._buffer[self._buff_i :]
+        # Preserve the bytearray result even when unpackb reads directly from bytes.
+        return bytearray(memoryview(self._buffer)[self._buff_i :])
 
     def read_bytes(self, n):
         if n < 0:
@@ -362,7 +367,7 @@ class Unpacker:
         return bytes(ret)
 
     def _read(self, n, raise_outofdata=True):
-        # (int) -> bytearray
+        # (int) -> bytes | bytearray
         self._reserve(n, raise_outofdata=raise_outofdata)
         i = self._buff_i
         ret = self._buffer[i : i + n]
