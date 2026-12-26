@@ -98,6 +98,31 @@ def test_maxbuffersize():
     assert ord("b") == next(unpacker)
 
 
+def test_negative_sizes_rejected():
+    # Negative sizes used to be accepted: the fallback treated a
+    # negative read_size as file.read(-1) (read everything), while the
+    # C extension passed it to PyMem_Malloc as a huge size_t.
+    for kwargs in (
+        {"read_size": -1},
+        {"max_buffer_size": -1},
+        {"max_str_len": -2},
+        {"max_bin_len": -2},
+        {"max_array_len": -2},
+        {"max_map_len": -2},
+        {"max_ext_len": -2},
+    ):
+        with raises(ValueError):
+            Unpacker(**kwargs)
+        with raises(ValueError):
+            FallbackUnpacker(**kwargs)
+    # Controls: 0 and -1 keep their documented meanings.
+    unpacker = Unpacker(io.BytesIO(packb(1)), read_size=0, max_buffer_size=0)
+    assert unpacker.unpack() == 1
+    unpacker = Unpacker(max_str_len=-1)
+    unpacker.feed(packb("a"))
+    assert unpacker.unpack() == "a"
+
+
 def test_maxbuffersize_file():
     buff = io.BytesIO(packb(b"a" * 10) + packb([b"a" * 20] * 2))
     unpacker = Unpacker(buff, read_size=1, max_buffer_size=19, max_bin_len=20)
