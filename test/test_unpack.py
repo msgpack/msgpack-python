@@ -179,8 +179,9 @@ def test_fallback_unpackb_reuses_bytes(monkeypatch):
         assert self._buffer is packed
         return read(self, *args, **kwargs)
 
-    monkeypatch.setattr(fallback.Unpacker, "_read", check_buffer)
-    assert fallback.unpackb(packed) == b"payload"
+    with monkeypatch.context() as patch:
+        patch.setattr(fallback.Unpacker, "_read", check_buffer)
+        assert fallback.unpackb(packed) == b"payload"
 
 
 def test_fallback_unpackb_snapshots_mutable_input():
