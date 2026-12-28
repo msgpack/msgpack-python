@@ -220,3 +220,19 @@ def test_buf_size_is_converted_once():
     buf_size = Counting()
     Packer(buf_size=buf_size)
     assert buf_size.count == 1
+
+
+def test_pack_map_pairs_resets_buffer_on_error():
+    # The partially written map must not be handed to the next caller.
+    packer = Packer()
+    with pytest.raises(TypeError):
+        packer.pack_map_pairs([("a", 1), ("b", object())])
+    assert packer.bytes() == b""
+    assert packer.pack(42) == b"*"
+
+
+def test_pack_map_pairs_resets_buffer_on_error_manualreset():
+    packer = Packer(autoreset=False)
+    with pytest.raises(TypeError):
+        packer.pack_map_pairs([("a", 1), ("b", object())])
+    assert packer.bytes() == b""
