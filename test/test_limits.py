@@ -106,6 +106,27 @@ def test_max_array_len():
         unpacker.unpack()
 
 
+@pytest.mark.parametrize(
+    "packed,size",
+    [
+        (b"\x93", 3),  # fixarray
+        (b"\xdc\x00\x03", 3),  # array 16
+        (b"\xdd\x00\x00\x00\x03", 3),  # array 32
+    ],
+)
+def test_read_array_header_max_array_len(packed, size):
+    unpacker = Unpacker(max_array_len=size)
+    unpacker.feed(packed)
+    assert unpacker.read_array_header() == size
+    assert unpacker.tell() == len(packed)
+
+    unpacker = Unpacker(max_array_len=size - 1)
+    unpacker.feed(packed)
+    with pytest.raises(UnpackValueError, match=rf"{size} exceeds max_array_len\({size - 1}\)"):
+        unpacker.read_array_header()
+    assert unpacker.tell() == 0
+
+
 def test_max_map_len():
     d = {1: 2, 3: 4, 5: 6}
     packed = packb(d)
@@ -118,6 +139,27 @@ def test_max_map_len():
     with pytest.raises(UnpackValueError):
         unpacker.feed(packed)
         unpacker.unpack()
+
+
+@pytest.mark.parametrize(
+    "packed,size",
+    [
+        (b"\x83", 3),  # fixmap
+        (b"\xde\x00\x03", 3),  # map 16
+        (b"\xdf\x00\x00\x00\x03", 3),  # map 32
+    ],
+)
+def test_read_map_header_max_map_len(packed, size):
+    unpacker = Unpacker(max_map_len=size)
+    unpacker.feed(packed)
+    assert unpacker.read_map_header() == size
+    assert unpacker.tell() == len(packed)
+
+    unpacker = Unpacker(max_map_len=size - 1)
+    unpacker.feed(packed)
+    with pytest.raises(UnpackValueError, match=rf"{size} exceeds max_map_len\({size - 1}\)"):
+        unpacker.read_map_header()
+    assert unpacker.tell() == 0
 
 
 @pytest.mark.parametrize("size", [9999, 10000, 10001, 20001])

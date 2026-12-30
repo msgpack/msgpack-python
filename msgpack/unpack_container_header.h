@@ -2,20 +2,20 @@ static inline int unpack_container_header(unpack_context* ctx, const char* data,
 {
     assert(len >= *off);
     uint32_t size;
+    Py_ssize_t header_len;
     const unsigned char *const p = (unsigned char*)data + *off;
-
-#define inc_offset(inc) \
-    if (len - *off < inc) \
-        return 0; \
-    *off += inc;
 
     switch (*p) {
     case var_offset:
-        inc_offset(3);
+        if (len - *off < 3)
+            return 0;
+        header_len = 3;
         size = _msgpack_load16(uint16_t, p + 1);
         break;
     case var_offset + 1:
-        inc_offset(5);
+        if (len - *off < 5)
+            return 0;
+        header_len = 5;
         size = _msgpack_load32(uint32_t, p + 1);
         break;
 #ifdef USE_CASE_RANGE
@@ -38,7 +38,7 @@ static inline int unpack_container_header(unpack_context* ctx, const char* data,
     case fixed_offset + 0xe:
     case fixed_offset + 0xf:
 #endif
-        ++*off;
+        header_len = 1;
         size = ((unsigned int)*p) & 0x0f;
         break;
     default:
@@ -46,8 +46,14 @@ static inline int unpack_container_header(unpack_context* ctx, const char* data,
         return -1;
     }
 
+    if (ctx->user.max_container_len < 0 || size > (uint64_t)ctx->user.max_container_len) {
+        PyErr_Format(PyExc_ValueError, "%u exceeds " max_container_len_name "(%zd)", size, ctx->user.max_container_len);
+        return -1;
+    }
+
     if (unpack_callback_uint32(&ctx->user, size, &ctx->result) < 0)
         return -1;
 
+    *off += header_len;
     return 1;
 }
