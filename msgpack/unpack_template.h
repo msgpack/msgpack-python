@@ -128,6 +128,16 @@ static inline int unpack_execute(bool construct, unpack_context* ctx, const char
     ++top; \
     goto _header_again
 
+/* The construct callbacks enforce the max_*_len limits, but skip()
+ * (construct == false) never calls them.  Check each declared length
+ * when its header is parsed so both paths enforce the same limits,
+ * matching the pure-Python fallback. */
+#define check_limit(count, limit, name) \
+    if ((int64_t)(count) > (int64_t)user->limit) { \
+        PyErr_Format(PyExc_ValueError, "%u exceeds " name "(%zd)", \
+                     (unsigned int)(count), user->limit); \
+        goto _failed; }
+
 #define NEXT_CS(p)  ((unsigned int)*p & 0x1f)
 
 #ifdef USE_CASE_RANGE
@@ -187,10 +197,13 @@ static inline int unpack_execute(bool construct, unpack_context* ctx, const char
                 case 0xd5:  // fixext 2
                 case 0xd6:  // fixext 4
                 case 0xd7:  // fixext 8
+                    check_limit(1u << (((unsigned int)*p) & 0x03),
+                                max_ext_len, "max_ext_len");
                     again_fixed_trail_if_zero(ACS_EXT_VALUE,
                                               (1 << (((unsigned int)*p) & 0x03))+1,
                                               _ext_zero);
                 case 0xd8:  // fixext 16
+                    check_limit(16, max_ext_len, "max_ext_len");
                     again_fixed_trail_if_zero(ACS_EXT_VALUE, 16+1, _ext_zero);
                 case 0xd9:  // str 8
                     again_fixed_trail(NEXT_CS(p), 1);
@@ -206,10 +219,13 @@ static inline int unpack_execute(bool construct, unpack_context* ctx, const char
                     goto _end;
                 }
             SWITCH_RANGE(0xa0, 0xbf)  // FixRaw
+                check_limit(((unsigned int)*p & 0x1f), max_str_len, "max_str_len");
                 again_fixed_trail_if_zero(ACS_RAW_VALUE, ((unsigned int)*p & 0x1f), _raw_zero);
             SWITCH_RANGE(0x90, 0x9f)  // FixArray
+                check_limit(((unsigned int)*p & 0x0f), max_array_len, "max_array_len");
                 start_container(_array, ((unsigned int)*p) & 0x0f, CT_ARRAY_ITEM);
             SWITCH_RANGE(0x80, 0x8f)  // FixMap
+                check_limit(((unsigned int)*p & 0x0f), max_map_len, "max_map_len");
                 start_container(_map, ((unsigned int)*p) & 0x0f, CT_MAP_KEY);
 
             SWITCH_RANGE_DEFAULT
@@ -227,8 +243,10 @@ static inline int unpack_execute(bool construct, unpack_context* ctx, const char
             n = p;  p += trail - 1;
             switch(cs) {
             case CS_EXT_8:
+                check_limit(*(uint8_t*)n, max_ext_len, "max_ext_len");
                 again_fixed_trail_if_zero(ACS_EXT_VALUE, *(uint8_t*)n+1, _ext_zero);
             case CS_EXT_16:
+                check_limit(_msgpack_load16(uint16_t,n), max_ext_len, "max_ext_len");
                 again_fixed_trail_if_zero(ACS_EXT_VALUE,
                                           _msgpack_load16(uint16_t,n)+1,
                                           _ext_zero);
@@ -239,6 +257,7 @@ static inline int unpack_execute(bool construct, unpack_context* ctx, const char
                         PyErr_Format(PyExc_ValueError, "%u exceeds max ext length", size);
                         goto _failed;
                     }
+                    check_limit(size, max_ext_len, "max_ext_len");
                     again_fixed_trail_if_zero(ACS_EXT_VALUE, size+1, _ext_zero);
                 }
             case CS_FLOAT: {
@@ -276,20 +295,26 @@ static inline int unpack_execute(bool construct, unpack_context* ctx, const char
                 push_fixed_value(_int64, _msgpack_load64(int64_t,n));
 
             case CS_BIN_8:
+                check_limit(*(uint8_t*)n, max_bin_len, "max_bin_len");
                 again_fixed_trail_if_zero(ACS_BIN_VALUE, *(uint8_t*)n, _bin_zero);
             case CS_BIN_16:
+                check_limit(_msgpack_load16(uint16_t,n), max_bin_len, "max_bin_len");
                 again_fixed_trail_if_zero(ACS_BIN_VALUE, _msgpack_load16(uint16_t,n), _bin_zero);
             case CS_BIN_32:
+                check_limit(_msgpack_load32(uint32_t,n), max_bin_len, "max_bin_len");
                 again_fixed_trail_if_zero(ACS_BIN_VALUE, _msgpack_load32(uint32_t,n), _bin_zero);
             case ACS_BIN_VALUE:
             _bin_zero:
                 push_variable_value(_bin, data, n, trail);
 
             case CS_RAW_8:
+                check_limit(*(uint8_t*)n, max_str_len, "max_str_len");
                 again_fixed_trail_if_zero(ACS_RAW_VALUE, *(uint8_t*)n, _raw_zero);
             case CS_RAW_16:
+                check_limit(_msgpack_load16(uint16_t,n), max_str_len, "max_str_len");
                 again_fixed_trail_if_zero(ACS_RAW_VALUE, _msgpack_load16(uint16_t,n), _raw_zero);
             case CS_RAW_32:
+                check_limit(_msgpack_load32(uint32_t,n), max_str_len, "max_str_len");
                 again_fixed_trail_if_zero(ACS_RAW_VALUE, _msgpack_load32(uint32_t,n), _raw_zero);
             case ACS_RAW_VALUE:
             _raw_zero:
@@ -300,15 +325,17 @@ static inline int unpack_execute(bool construct, unpack_context* ctx, const char
                 push_variable_value(_ext, data, n, trail);
 
             case CS_ARRAY_16:
+                check_limit(_msgpack_load16(uint16_t,n), max_array_len, "max_array_len");
                 start_container(_array, _msgpack_load16(uint16_t,n), CT_ARRAY_ITEM);
             case CS_ARRAY_32:
-                /* FIXME security guard */
+                check_limit(_msgpack_load32(uint32_t,n), max_array_len, "max_array_len");
                 start_container(_array, _msgpack_load32(uint32_t,n), CT_ARRAY_ITEM);
 
             case CS_MAP_16:
+                check_limit(_msgpack_load16(uint16_t,n), max_map_len, "max_map_len");
                 start_container(_map, _msgpack_load16(uint16_t,n), CT_MAP_KEY);
             case CS_MAP_32:
-                /* FIXME security guard */
+                check_limit(_msgpack_load32(uint32_t,n), max_map_len, "max_map_len");
                 start_container(_map, _msgpack_load32(uint32_t,n), CT_MAP_KEY);
 
             default:
@@ -407,6 +434,7 @@ _end:
 #undef again_fixed_trail
 #undef again_fixed_trail_if_zero
 #undef start_container
+#undef check_limit
 
 static int unpack_construct(unpack_context *ctx, const char *data, Py_ssize_t len, Py_ssize_t *off) {
     return unpack_execute(1, ctx, data, len, off);

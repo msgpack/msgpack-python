@@ -284,3 +284,40 @@ def test_auto_max_map_len():
     unpacker.feed(packed)
     with pytest.raises(UnpackValueError):
         unpacker.unpack()
+
+
+@pytest.mark.parametrize(
+    "kwargs,data",
+    [
+        ({"max_str_len": 2}, packb("abc")),
+        ({"max_bin_len": 2}, packb(b"abc")),
+        ({"max_array_len": 2}, packb([1, 2, 3])),
+        ({"max_map_len": 2}, packb({1: 2, 3: 4, 5: 6})),
+        ({"max_ext_len": 2}, packb(ExtType(42, b"abc"))),
+        # Oversized values nested inside a container being skipped.
+        ({"max_str_len": 10}, packb({"key": "x" * 64})),
+        ({"max_array_len": 2}, packb([[1, 2, 3]])),
+    ],
+)
+def test_skip_enforces_max_len(kwargs, data):
+    unpacker = Unpacker(**kwargs, strict_map_key=False)
+    unpacker.feed(data)
+    with pytest.raises(UnpackValueError, match="exceeds max_"):
+        unpacker.skip()
+
+
+@pytest.mark.parametrize(
+    "kwargs,data",
+    [
+        ({"max_str_len": 3}, packb("abc")),
+        ({"max_bin_len": 3}, packb(b"abc")),
+        ({"max_array_len": 3}, packb([1, 2, 3])),
+        ({"max_map_len": 3}, packb({1: 2, 3: 4, 5: 6})),
+        ({"max_ext_len": 3}, packb(ExtType(42, b"abc"))),
+    ],
+)
+def test_skip_within_max_len(kwargs, data):
+    unpacker = Unpacker(**kwargs, strict_map_key=False)
+    unpacker.feed(data + packb(1))
+    unpacker.skip()
+    assert unpacker.unpack() == 1
