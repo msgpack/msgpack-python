@@ -233,8 +233,6 @@ def test_file_like_overshoot_respects_max_buffer_size():
             data, self._data = self._data, b""
             return data
 
-    unpacker = Unpacker(
-        OvershootingFile(packb(list(range(20)))), read_size=4, max_buffer_size=4
-    )
+    unpacker = Unpacker(OvershootingFile(packb(list(range(20)))), read_size=4, max_buffer_size=4)
     with raises(BufferFull):
         unpacker.unpack()
