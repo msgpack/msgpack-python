@@ -204,3 +204,37 @@ def test_unpack_tell():
         m2 = next(unpacker)
         assert m == m2
         assert o == unpacker.tell()
+
+
+def test_read_bytes_file_like_returns_more_than_requested():
+    # Some file-like objects ignore the size argument and return a whole
+    # chunk. read_bytes() must still return exactly the requested number
+    # of bytes and keep the excess for the next unpack.
+    class OvershootingFile:
+        def __init__(self, data):
+            self._data = data
+
+        def read(self, n=-1):
+            data, self._data = self._data, b""
+            return data
+
+    unpacker = Unpacker(OvershootingFile(b"xy" + packb(42)))
+    assert unpacker.read_bytes(2) == b"xy"
+    assert unpacker.tell() == 2
+    assert unpacker.unpack() == 42
+
+
+def test_file_like_overshoot_respects_max_buffer_size():
+    class OvershootingFile:
+        def __init__(self, data):
+            self._data = data
+
+        def read(self, n=-1):
+            data, self._data = self._data, b""
+            return data
+
+    unpacker = Unpacker(
+        OvershootingFile(packb(list(range(20)))), read_size=4, max_buffer_size=4
+    )
+    with raises(BufferFull):
+        unpacker.unpack()

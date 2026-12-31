@@ -396,6 +396,11 @@ class Unpacker:
             if not read_data:
                 break
             assert isinstance(read_data, bytes)
+            if (
+                len(read_data) > to_read_bytes
+                and len(self._buffer) + len(read_data) > self._max_buffer_size
+            ):
+                raise BufferFull
             self._buffer += read_data
             remain_bytes -= len(read_data)
 

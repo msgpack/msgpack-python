@@ -540,8 +540,19 @@ cdef class Unpacker:
         ret = PyBytes_FromStringAndSize(self.buf + self.buf_head, nread)
         self.buf_head += nread
         if nread < nbytes and self.file_like is not None:
-            ret += self.file_like.read(nbytes - nread)
-            nread = len(ret)
+            chunk = self.file_like.read(nbytes - nread)
+            if chunk:
+                if len(chunk) > nbytes - nread:
+                    # A file-like object should return at most the number
+                    # of bytes requested, but some return a whole chunk
+                    # regardless. Keep the excess buffered for the next
+                    # unpack instead of returning it from read_bytes().
+                    excess = bytes(chunk[nbytes - nread:])
+                    chunk = chunk[:nbytes - nread]
+                    self.append_buffer(PyBytes_AsString(excess),
+                                       PyBytes_Size(excess))
+                ret += chunk
+                nread = len(ret)
         self.stream_offset += nread
         return ret
 
