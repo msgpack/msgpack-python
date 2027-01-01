@@ -418,17 +418,25 @@ static int unpack_skip(unpack_context *ctx, const char *data, Py_ssize_t len, Py
 #define unpack_container_header read_array_header
 #define fixed_offset 0x90
 #define var_offset 0xdc
+#define max_container_len max_array_len
+#define max_container_len_name "max_array_len"
 #include "unpack_container_header.h"
 #undef unpack_container_header
 #undef fixed_offset
 #undef var_offset
+#undef max_container_len
+#undef max_container_len_name
 
 #define unpack_container_header read_map_header
 #define fixed_offset 0x80
 #define var_offset 0xde
+#define max_container_len max_map_len
+#define max_container_len_name "max_map_len"
 #include "unpack_container_header.h"
 #undef unpack_container_header
 #undef fixed_offset
 #undef var_offset
+#undef max_container_len
+#undef max_container_len_name
 
 /* vim: set ts=4 sw=4 sts=4 expandtab  */
