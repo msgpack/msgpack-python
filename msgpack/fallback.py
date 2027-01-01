@@ -255,6 +255,20 @@ class Unpacker:
         max_map_len=-1,
         max_ext_len=-1,
     ):
+        if read_size < 0:
+            raise ValueError("read_size must be non-negative")
+        if max_buffer_size < 0:
+            raise ValueError("max_buffer_size must be non-negative")
+        for name, limit in (
+            ("max_str_len", max_str_len),
+            ("max_bin_len", max_bin_len),
+            ("max_array_len", max_array_len),
+            ("max_map_len", max_map_len),
+            ("max_ext_len", max_ext_len),
+        ):
+            if limit < -1:
+                raise ValueError(f"{name} must be -1 or non-negative")
+
         if unicode_errors is None:
             unicode_errors = "strict"
 

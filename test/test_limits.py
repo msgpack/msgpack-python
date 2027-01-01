@@ -64,6 +64,30 @@ def test_negative_header_size(method, size):
     assert packer.bytes() == packb("existing")
 
 
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"read_size": -1},
+        {"max_buffer_size": -1},
+        {"max_str_len": -2},
+        {"max_bin_len": -2},
+        {"max_array_len": -2},
+        {"max_map_len": -2},
+        {"max_ext_len": -2},
+    ],
+)
+def test_negative_unpacker_limits(kwargs):
+    with pytest.raises(ValueError, match="must be .*non-negative"):
+        Unpacker(**kwargs)
+
+
+def test_unpacker_limit_sentinels():
+    # 0 max_buffer_size and -1 max_*_len keep their documented meanings.
+    unpacker = Unpacker(max_buffer_size=0, max_str_len=-1, max_array_len=-1)
+    unpacker.feed(packb(["a"]))
+    assert unpacker.unpack() == ["a"]
+
+
 def test_max_str_len():
     d = "x" * 3
     packed = packb(d)
