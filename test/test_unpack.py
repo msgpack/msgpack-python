@@ -10,6 +10,7 @@ from msgpack import (
     ExtType,
     OutOfData,
     Unpacker,
+    fallback,
     packb,
     unpack,
     unpackb,
@@ -168,6 +169,36 @@ def test_unpacker_reentrant_feed():
     up.feed(b"\xdc" + struct.pack(">H", 11) + b"\xd4\x05A" + b"\x2a" * 10)
     with raises(RuntimeError):
         up.unpack()
+
+
+def test_fallback_unpackb_reuses_bytes(monkeypatch):
+    packed = packb(b"payload")
+    read = fallback.Unpacker._read
+
+    def check_buffer(self, *args, **kwargs):
+        assert self._buffer is packed
+        return read(self, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(fallback.Unpacker, "_read", check_buffer)
+        assert fallback.unpackb(packed) == b"payload"
+
+
+def test_fallback_unpackb_snapshots_mutable_input():
+    packed = bytearray(packb([{}, 42]))
+
+    def mutate(obj):
+        packed[-1] = 0
+        return obj
+
+    assert fallback.unpackb(packed, object_hook=mutate) == [{}, 42]
+
+
+def test_fallback_unpackb_extra_data_type():
+    with raises(ExtraData) as exc_info:
+        fallback.unpackb(packb(42) + packb("trailing"))
+    assert type(exc_info.value.extra) is bytearray
+    assert exc_info.value.extra == packb("trailing")
 
 
 def test_unpackb_raises_extra_data_with_trailing_bytes():
