@@ -433,6 +433,8 @@ class Unpacker:
             n = b & 0b00011111
             typ = TYPE_RAW
             if n > self._max_str_len:
+                # Leave the object unread, as the C extension does.
+                self._buff_i = self._buf_checkpoint
                 raise ValueError(f"{n} exceeds max_str_len({self._max_str_len})")
             payload_size = n
         elif b & 0b11110000 == 0b10010000:
@@ -460,6 +462,8 @@ class Unpacker:
                 n = self._buffer[self._buff_i]
             self._buff_i += size
             if n > self._max_bin_len:
+                # Leave the object unread, as the C extension does.
+                self._buff_i = self._buf_checkpoint
                 raise ValueError(f"{n} exceeds max_bin_len({self._max_bin_len})")
             payload_size = n
         elif 0xC7 <= b <= 0xC9:
@@ -468,6 +472,8 @@ class Unpacker:
             L, n = struct.unpack_from(fmt, self._buffer, self._buff_i)
             self._buff_i += size
             if L > self._max_ext_len:
+                # Leave the object unread, as the C extension does.
+                self._buff_i = self._buf_checkpoint
                 raise ValueError(f"{L} exceeds max_ext_len({self._max_ext_len})")
             payload_size = L
         elif 0xCA <= b <= 0xD3:
@@ -481,6 +487,8 @@ class Unpacker:
         elif 0xD4 <= b <= 0xD8:
             size, fmt, typ = _MSGPACK_HEADERS[b]
             if self._max_ext_len < size:
+                # Leave the object unread, as the C extension does.
+                self._buff_i = self._buf_checkpoint
                 raise ValueError(f"{size} exceeds max_ext_len({self._max_ext_len})")
             self._reserve(size + 1)
             if execute != EX_SKIP:
@@ -495,6 +503,8 @@ class Unpacker:
                 n = self._buffer[self._buff_i]
             self._buff_i += size
             if n > self._max_str_len:
+                # Leave the object unread, as the C extension does.
+                self._buff_i = self._buf_checkpoint
                 raise ValueError(f"{n} exceeds max_str_len({self._max_str_len})")
             payload_size = n
         elif 0xDC <= b <= 0xDD:
@@ -503,6 +513,8 @@ class Unpacker:
             (n,) = struct.unpack_from(fmt, self._buffer, self._buff_i)
             self._buff_i += size
             if n > self._max_array_len:
+                # Leave the object unread, as the C extension does.
+                self._buff_i = self._buf_checkpoint
                 raise ValueError(f"{n} exceeds max_array_len({self._max_array_len})")
         elif 0xDE <= b <= 0xDF:
             size, fmt, typ = _MSGPACK_HEADERS[b]
@@ -510,6 +522,8 @@ class Unpacker:
             (n,) = struct.unpack_from(fmt, self._buffer, self._buff_i)
             self._buff_i += size
             if n > self._max_map_len:
+                # Leave the object unread, as the C extension does.
+                self._buff_i = self._buf_checkpoint
                 raise ValueError(f"{n} exceeds max_map_len({self._max_map_len})")
         else:
             raise FormatError("Unknown header: 0x%x" % b)
