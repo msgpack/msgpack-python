@@ -135,3 +135,14 @@ def test_overriding_hooks():
     testout = msgpack.packb(obj, default=default)
 
     assert refout == testout
+
+
+@pytest.mark.parametrize("data", [[1, 2, 3], 42, None])
+def test_pack_ext_type_resets_buffer_on_error(data):
+    # The ext header is written before the payload, so a payload that cannot be
+    # written must not leave that header behind.
+    packer = msgpack.Packer()
+    with pytest.raises(TypeError):
+        packer.pack_ext_type(0x42, data)
+    assert packer.bytes() == b""
+    assert packer.pack(42) == b"*"
